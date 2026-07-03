@@ -1,0 +1,31 @@
+name: QA Reports scheduler (sveglia cloud)
+
+# Repo PUBBLICO: i workflow schedulati partono in orario (i repo privati sul
+# piano gratuito vengono ritardati di ore). Questo workflow fa da "sveglia":
+# ogni mattina feriale lancia il workflow QA corretto nel repo PRIVATO
+# siriaspatola/qa-reports-lms, che genera e pubblica i report.
+# Non contiene dati sensibili: il token per lanciare sta nel secret DISPATCH_PAT.
+
+on:
+  schedule:
+    - cron: "7 7 * * 2-5"   # Mar-Ven 07:07 UTC (~09:07 ora italiana)
+  workflow_dispatch: {}      # per lanci manuali / test
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lancia il workflow QA del giorno
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_PAT }}
+        run: |
+          DOW=$(date -u +%u)   # 1=lun ... 7=dom
+          case "$DOW" in
+            2) WF=qa-tuesday.yml ;;    # martedì  -> lezioni di lunedì
+            3) WF=qa-wednesday.yml ;;  # mercoledì -> lezioni di martedì
+            4) WF=qa-thursday.yml ;;   # giovedì  -> lezioni di mercoledì
+            5) WF=qa-friday.yml ;;     # venerdì  -> Workshop MEP di giovedì
+            *) echo "Giorno $DOW: nessun report previsto, esco."; exit 0 ;;
+          esac
+          echo "Dispatch $WF su siriaspatola/qa-reports-lms"
+          gh workflow run "$WF" --repo siriaspatola/qa-reports-lms
